@@ -1,0 +1,40 @@
+export const API_URL =
+  import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api';
+
+export const SOCKET_URL =
+  import.meta.env.VITE_SOCKET_URL ?? 'http://localhost:3000';
+
+export const PAGINATION = {
+  DEFAULT_PAGE: 1,
+  DEFAULT_LIMIT: 10,
+  MAX_LIMIT: 50,
+  NOTIFICATION_LIMIT: 20,
+} as const;
+
+export const TIMING = {
+  TOAST_DURATION_MS: 4000,
+  DEBOUNCE_SEARCH_MS: 400,
+  TOKEN_REFRESH_BUFFER_MS: 60_000,
+  SOCKET_RECONNECT_DELAY: 1000,
+  SOCKET_MAX_RETRIES: 5,
+} as const;
+
+export const VALIDATION = {
+  NAME_MIN: 2,
+  NAME_MAX: 50,
+  PASSWORD_MIN: 8,
+  PASSWORD_MAX: 64,
+  TITLE_MAX: 200,
+  DESCRIPTION_MAX: 500,
+  CATEGORY_MAX: 50,
+  TAGS_MAX: 5,
+} as const;
+
+export const VIRTUAL_LIST = {
+  ITEM_HEIGHT: 128,
+  THRESHOLD: 50,
+  VIEWPORT_BUFFER: 3,
+  DEFAULT_VIEWPORT_HEIGHT: 600,
+} as const;
+
+export const DEFAULT_PAGE_SIZE = PAGINATION.DEFAULT_LIMIT;

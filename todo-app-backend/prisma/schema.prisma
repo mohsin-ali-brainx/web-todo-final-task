@@ -1,0 +1,145 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id             String    @id @default(uuid())
+  name           String    @db.VarChar(100)
+  email          String    @unique @db.VarChar(255)
+  passwordHash   String    @map("password_hash")
+  isVerified     Boolean   @default(false) @map("is_verified")
+  verifyToken    String?   @map("verify_token")
+  verifyTokenExp DateTime? @map("verify_token_exp")
+  resetToken     String?   @map("reset_token")
+  resetTokenExp  DateTime? @map("reset_token_exp")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  todos          Todo[]
+  categories     Category[]
+  collaborations TodoCollaborator[]
+  notifications  Notification[]
+  refreshTokens  RefreshToken[]
+
+  @@index([verifyToken])
+  @@index([resetToken])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique @map("token_hash")
+  userId    String    @map("user_id")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(50)
+  color     String   @db.VarChar(7)
+  userId    String   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  todos Todo[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("categories")
+}
+
+model Todo {
+  id          String    @id @default(uuid())
+  title       String    @db.VarChar(200)
+  description String?   @db.Text
+  completed   Boolean   @default(false)
+  priority    Priority  @default(MEDIUM)
+  dueDate     DateTime? @map("due_date")
+  userId      String    @map("user_id")
+  categoryId  String?   @map("category_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category      Category?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  collaborators TodoCollaborator[]
+  notifications Notification[]
+
+  @@index([userId, completed, createdAt])
+  @@index([userId, dueDate])
+  @@index([categoryId])
+  @@index([completed, dueDate])
+  @@map("todos")
+}
+
+model TodoCollaborator {
+  id         String           @id @default(uuid())
+  todoId     String           @map("todo_id")
+  userId     String           @map("user_id")
+  role       CollaboratorRole @default(VIEWER)
+  invitedAt  DateTime         @default(now()) @map("invited_at")
+  acceptedAt DateTime?        @map("accepted_at")
+
+  todo Todo @relation(fields: [todoId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([todoId, userId])
+  @@index([userId, acceptedAt])
+  @@index([todoId])
+  @@map("todo_collaborators")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  todoId    String?          @map("todo_id")
+  type      NotificationType
+  title     String           @db.VarChar(200)
+  message   String           @db.Text
+  read      Boolean          @default(false)
+  data      Json?
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  todo Todo? @relation(fields: [todoId], references: [id], onDelete: SetNull)
+
+  @@index([userId, read, createdAt])
+  @@index([todoId, type, createdAt])
+  @@map("notifications")
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum CollaboratorRole {
+  VIEWER
+  EDITOR
+}
+
+enum NotificationType {
+  TODO_CREATED
+  TODO_UPDATED
+  TODO_COMPLETED
+  TODO_DELETED
+  DEADLINE_24H
+  DEADLINE_1H
+  COLLABORATION_INVITE
+  COLLABORATION_ACCEPTED
+  SYSTEM
+}
