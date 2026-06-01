@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { Category } from '@prisma/client';
 import { DEFAULT_CATEGORIES, ERROR_MESSAGES } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import {
   CreateCategoryDto,
   UpdateCategoryDto,

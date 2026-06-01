@@ -1,10 +1,12 @@
 import { Link, useLocation } from 'react-router-dom';
+import {
+  useGetPendingInvitesQuery,
+  useGetUnreadCountQuery,
+} from '../../api';
 import { ROUTES, isTodosPath } from '../../constants/routes';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { selectMobileSidebarOpen } from '../../store/selectors/uiSelectors';
 import { uiActions } from '../../store/slices/uiSlice';
-import { selectPendingInvitesCount } from '../../store/selectors/collaborationSelectors';
-import { selectUnreadCount } from '../../store/selectors/notificationSelectors';
 import { Badge } from '../ui/Badge';
 
 interface NavItem {
@@ -17,9 +19,12 @@ interface NavItem {
 export const Sidebar: React.FC = () => {
   const dispatch = useAppDispatch();
   const location = useLocation();
-  const unreadCount = useAppSelector(selectUnreadCount);
-  const pendingInvites = useAppSelector(selectPendingInvitesCount);
+  const { data: unreadData } = useGetUnreadCountQuery();
+  const { data: pendingInvites = [] } = useGetPendingInvitesQuery();
   const mobileOpen = useAppSelector(selectMobileSidebarOpen);
+
+  const unreadCount = unreadData?.count ?? 0;
+  const pendingInvitesCount = pendingInvites.length;
 
   const navItems: NavItem[] = [
     { path: ROUTES.TODOS, label: 'All Todos', icon: '📋' },
@@ -28,7 +33,7 @@ export const Sidebar: React.FC = () => {
       path: ROUTES.COLLABORATION_PENDING,
       label: 'Invitations',
       icon: '👥',
-      badge: pendingInvites,
+      badge: pendingInvitesCount,
     },
     {
       path: ROUTES.NOTIFICATIONS,

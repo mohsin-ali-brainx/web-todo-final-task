@@ -7,14 +7,14 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { envValidationSchema } from './config/env.validation';
-import { HealthModule } from './health/health.module';
+import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { CollaborationModule } from './modules/collaboration/collaboration.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TodosModule } from './modules/todos/todos.module';
 import { UsersModule } from './modules/users/users.module';
-import { PrismaModule } from './config/prisma/prisma.module';
+import { PrismaModule } from './prisma/prisma.module';
 import { MailModule } from './modules/mail/mail.module';
 
 @Module({

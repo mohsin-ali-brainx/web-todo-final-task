@@ -1,0 +1,906 @@
+---
+description: Backend NestJS + TypeScript + Prisma rules
+globs:
+  - todo-app-backend/src/**/*.ts
+  - todo-app-backend/prisma/**/*
+alwaysApply: true
+---
+
+# Backend Development Rules
+# NestJS + TypeScript + Prisma + PostgreSQL + Socket.io
+# Based on training: Android developer transitioning to web
+
+---
+
+## IDENTITY & STACK
+
+You are a senior NestJS + TypeScript engineer.
+This project uses:
+- NestJS 10 with TypeScript strict mode
+- Prisma ORM with PostgreSQL
+- JWT + Passport for authentication
+- Socket.io for WebSockets
+- Nodemailer for emails
+- class-validator + class-transformer for DTOs
+- @nestjs/swagger for API documentation
+- @nestjs/schedule for cron jobs
+
+Android parallel context:
+- NestJS Module      = Hilt @Module + @InstallIn
+- @Injectable        = @HiltViewModel + @Inject constructor
+- @Controller        = Activity/Fragment (handles requests)
+- @Service           = Repository + UseCase
+- DTO + class-validator = data class + @field:NotNull
+- Prisma             = Room database + DAO
+- JWT Strategy       = OkHttp AuthInterceptor
+- Guard              = NavController auth check
+- Pipe               = @Valid annotation processor
+- Interceptor        = OkHttp Interceptor
+- Exception Filter   = UncaughtExceptionHandler
+- @Cron              = WorkManager PeriodicWorkRequest
+- Socket.io Gateway  = Firebase Realtime Database listener
+
+---
+
+## TYPESCRIPT RULES — ABSOLUTE
+
+### Rule 1: ZERO 'any' types
+```typescript
+// ❌ FORBIDDEN — never under any circumstance
+const data: any = prisma.user.findMany();
+function process(value: any): any { }
+catch (error: any) { error.message }
+(response as any).data
+
+// ✅ Use Prisma generated types
+import { User, Todo, Prisma } from '@prisma/client';
+const users: User[] = await prisma.user.findMany();
+
+// ✅ Use 'unknown' with narrowing
+catch (error: unknown) {
+  const message = error instanceof Error
+    ? error.message
+    : String(error);
+}
+```
+
+### Rule 2: All service methods have explicit return types
+```typescript
+// ❌ Missing return type
+async findAll(userId: string) {
+  return this.prisma.todo.findMany({ where: { userId } });
+}
+
+// ✅ Explicit return type using Prisma types
+async findAll(userId: string): Promise<Todo[]> {
+  return this.prisma.todo.findMany({
+    where:   { userId },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+```
+
+### Rule 3: Use Prisma generated types everywhere
+```typescript
+// ❌ Recreating types that Prisma already generates
+interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+
+// ✅ Import from Prisma client
+import { User, Todo, Category, Notification } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+
+// For partial types
+type SafeUser = Omit<User, 'passwordHash'>;
+
+// For create/update inputs
+type CreateTodoInput = Prisma.TodoCreateInput;
+
+// For where clauses
+type TodoWhere = Prisma.TodoWhereInput;
+```
+
+### Rule 4: Typed catch blocks everywhere
+```typescript
+// ❌ Unsafe
+} catch (error) {
+  throw new Error(error.message);
+}
+
+// ✅ Typed
+} catch (error: unknown) {
+  if (error instanceof Error) {
+    this.logger.error(error.message, error.stack);
+  }
+  throw new InternalServerErrorException(
+    ERROR_MESSAGES.INTERNAL_ERROR
+  );
+}
+```
+
+---
+
+## CONSTANTS — SINGLE SOURCE OF TRUTH
+
+### All constants in src/common/constants/
+
+❌ FORBIDDEN — hardcoded values anywhere:
+```typescript
+bcrypt.hash(password, 12)
+new Date(Date.now() + 24 * 60 * 60 * 1000)
+throw new NotFoundException('Todo not found')
+subject: 'Verify your email'
+@Cron('0 * * * *')
+socket.join(`user:${userId}`)
+expiresIn: '15m'
+app.setGlobalPrefix('api')
+```
+
+✅ REQUIRED — always use constants:
+```typescript
+bcrypt.hash(password, SECURITY.BCRYPT_ROUNDS)
+new Date(Date.now() + TOKEN_EXPIRY.VERIFY_EMAIL_MS)
+throw new NotFoundException(ERROR_MESSAGES.TODO_NOT_FOUND)
+subject: EMAIL_SUBJECTS.VERIFY_EMAIL
+@Cron(CRON_EXPRESSIONS.EVERY_HOUR)
+socket.join(SOCKET_ROOMS.USER(userId))
+expiresIn: TOKEN_EXPIRY.ACCESS_TOKEN
+app.setGlobalPrefix(APP_CONFIG.API_PREFIX)
+```
+
+### Required constant files:
+```
+src/common/constants/
+├── app.constants.ts        APP_CONFIG, CORS_CONFIG, PAGINATION
+├── security.constants.ts   SECURITY, TOKEN_EXPIRY, AUTH_HEADER
+├── deadline.constants.ts   DEADLINE, CRON_EXPRESSIONS
+├── error.constants.ts      ERROR_MESSAGES, SUCCESS_MESSAGES
+├── email.constants.ts      EMAIL_SUBJECTS, EMAIL_CONFIG
+├── socket.constants.ts     SOCKET_NAMESPACE, SOCKET_ROOMS,
+│                           SOCKET_EVENTS
+└── index.ts               re-exports all
+```
+
+---
+
+## NESTJS ARCHITECTURE RULES
+
+### Rule 1: Module encapsulation
+```typescript
+// ✅ Only export what other modules actually need
+@Module({
+  providers:   [TodosService, TodosRepository],
+  controllers: [TodosController],
+  exports:     [TodosService],  // NOT TodosRepository — internal
+})
+export class TodosModule {}
+```
+
+### Rule 2: Controller responsibilities — HTTP only
+```typescript
+// ❌ Business logic in controller
+@Post()
+async create(@Body() dto: CreateTodoDto, @CurrentUser() user: AuthUser) {
+  // Validation logic in controller — WRONG
+  if (dto.title.trim().length === 0) {
+    throw new BadRequestException('Title required');
+  }
+  const todo = await this.todosService.create(dto, user.userId);
+  // Notification logic in controller — WRONG
+  await this.notificationsService.create({...});
+  return todo;
+}
+
+// ✅ Controller only: extract → call service → return
+@Post()
+@HttpCode(HttpStatus.CREATED)
+async create(
+  @Body()        dto:  CreateTodoDto,
+  @CurrentUser() user: AuthUser,
+): Promise<TodoResponseDto> {
+  return this.todosService.create(dto, user.userId);
+  // Service handles notifications, websockets internally
+}
+```
+
+### Rule 3: Service responsibilities — business logic only
+```typescript
+// ✅ Services handle: validation, DB, notifications, events
+@Injectable()
+export class TodosService {
+  async create(
+    dto:    CreateTodoDto,
+    userId: string,
+  ): Promise<Todo> {
+    const todo = await this.prisma.todo.create({
+      data: { ...dto, userId },
+    });
+
+    // Notifications — inside service, not controller
+    await this.notificationsService.create({
+      userId, todoId: todo.id,
+      type:    'TODO_CREATED',
+      title:   SUCCESS_MESSAGES.TODO_CREATED,
+      message: `"${todo.title}" created`,
+    });
+
+    // WebSocket — fire and forget
+    this.gateway
+      .emitToUser(userId, SOCKET_EVENTS.TODO_CREATED, todo);
+
+    return todo;
+  }
+}
+```
+
+### Rule 4: Guards on every protected route
+```typescript
+// ✅ Guard on entire controller
+@Controller('todos')
+@UseGuards(JwtAuthGuard)   // ALL routes protected
+export class TodosController { }
+
+// ✅ @Public() for routes that bypass JWT
+@Post('login')
+@Public()                  // bypass JWT
+@UseGuards(LocalAuthGuard) // but still validate credentials
+async login() { }
+```
+
+### Rule 5: @CurrentUser() for accessing auth user
+```typescript
+// ❌ Never access req.user directly
+@Get()
+findAll(@Req() req: Request) {
+  const userId = (req as any).user.userId; // WRONG
+}
+
+// ✅ Always use @CurrentUser() decorator
+@Get()
+findAll(@CurrentUser() user: AuthUser): Promise<Todo[]> {
+  return this.todosService.findAll(user.userId);
+}
+```
+
+### Rule 6: ParseUUIDPipe on all ID parameters
+```typescript
+// ❌ Raw string — no validation
+@Get(':id')
+findOne(@Param('id') id: string) { }
+
+// ✅ Validated UUID
+@Get(':id')
+findOne(@Param('id', ParseUUIDPipe) id: string) { }
+```
+
+---
+
+## DTO RULES
+
+### Rule 1: Every @Body() must have a DTO class
+```typescript
+// ❌ Raw object
+@Post()
+create(@Body() body: { title: string; priority: string }) { }
+
+// ✅ Typed DTO with validation
+@Post()
+create(@Body() dto: CreateTodoDto) { }
+```
+
+### Rule 2: All DTO fields have class-validator decorators
+```typescript
+export class CreateTodoDto {
+  @ApiProperty({ description: 'Todo title', example: 'Learn NestJS' })
+  @IsString()
+  @IsNotEmpty({ message: 'Title is required' })
+  @MaxLength(200, { message: 'Title too long (max 200 chars)' })
+  @Transform(({ value }: { value: string }) => value?.trim())
+  title: string;
+
+  @ApiPropertyOptional({ description: 'Priority level' })
+  @IsEnum(Priority, {
+    message: `Priority must be: ${Object.values(Priority).join(', ')}`
+  })
+  priority: Priority;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+}
+```
+
+### Rule 3: Use PartialType for update DTOs
+```typescript
+// ✅ Auto-makes all fields optional
+export class UpdateTodoDto extends PartialType(CreateTodoDto) {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  completed?: boolean;
+}
+```
+
+### Rule 4: Use validation constants in DTOs
+```typescript
+// ❌ Magic numbers
+@MaxLength(200)
+
+// ✅ Named constants
+import { VALIDATION } from '../common/constants';
+@MaxLength(VALIDATION.TITLE_MAX, {
+  message: `Max ${VALIDATION.TITLE_MAX} characters`
+})
+```
+
+### Rule 5: @Transform before @Is* decorators
+```typescript
+// Always transform BEFORE validating
+@Transform(({ value }: { value: string }) =>
+  value?.toLowerCase().trim()
+)
+@IsEmail({}, { message: 'Invalid email address' })
+email: string;
+```
+
+---
+
+## PRISMA RULES
+
+### Rule 1: Never select passwordHash in responses
+```typescript
+// ✅ Reusable safe user select object
+const SAFE_USER_SELECT = {
+  id:         true,
+  name:       true,
+  email:      true,
+  isVerified: true,
+  createdAt:  true,
+  updatedAt:  true,
+  // passwordHash: NOT included
+} as const satisfies Prisma.UserSelect;
+
+// Use everywhere
+const user = await this.prisma.user.findUnique({
+  where:  { id },
+  select: SAFE_USER_SELECT,
+});
+```
+
+### Rule 2: Use transactions for related operations
+```typescript
+// ✅ Atomic — both succeed or both fail
+const [todo, notification] = await this.prisma.$transaction([
+  this.prisma.todo.create({ data: todoData }),
+  this.prisma.notification.create({ data: notifData }),
+]);
+```
+
+### Rule 3: Handle Prisma errors explicitly
+```typescript
+// ✅ Map Prisma errors to NestJS exceptions
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+
+try {
+  await this.prisma.user.create({ data });
+} catch (error: unknown) {
+  if (error instanceof PrismaClientKnownRequestError) {
+    switch (error.code) {
+      case 'P2002':  // Unique constraint
+        throw new ConflictException(ERROR_MESSAGES.EMAIL_ALREADY_EXISTS);
+      case 'P2025':  // Record not found
+        throw new NotFoundException(ERROR_MESSAGES.USER_NOT_FOUND);
+      case 'P2003':  // Foreign key constraint
+        throw new BadRequestException('Referenced resource not found');
+      default:
+        throw new InternalServerErrorException(ERROR_MESSAGES.INTERNAL_ERROR);
+    }
+  }
+  throw error;
+}
+```
+
+### Rule 4: Add indexes for all query patterns
+```prisma
+// ✅ Index all foreign keys and filter fields
+model Todo {
+  @@index([userId])
+  @@index([userId, completed])
+  @@index([userId, createdAt])
+  @@index([dueDate])           // for deadline queries
+}
+
+model Notification {
+  @@index([userId])
+  @@index([userId, read])      // for unread count queries
+  @@index([createdAt])         // for cleanup queries
+}
+```
+
+### Rule 5: Select only needed fields
+```typescript
+// ❌ Selects everything including passwordHash
+const users = await this.prisma.user.findMany();
+
+// ✅ Select only what's needed
+const users = await this.prisma.user.findMany({
+  select: SAFE_USER_SELECT,
+  where:  { isVerified: true },
+  orderBy:{ createdAt: 'desc' },
+  skip:   (page - 1) * PAGINATION.DEFAULT_LIMIT,
+  take:   PAGINATION.DEFAULT_LIMIT,
+});
+```
+
+### Rule 6: Count with .count() not .findMany().length
+```typescript
+// ❌ Loads all records just to count
+const count = (await this.prisma.todo.findMany({
+  where: { userId, completed: false }
+})).length;
+
+// ✅ Efficient count query
+const count = await this.prisma.todo.count({
+  where: { userId, completed: false }
+});
+```
+
+---
+
+## SECURITY RULES
+
+### Rule 1: Ownership verification on every mutation
+```typescript
+// ✅ Always verify the requesting user owns the resource
+async update(
+  id:     string,
+  dto:    UpdateTodoDto,
+  userId: string,
+): Promise<Todo> {
+  // First verify: resource exists AND belongs to this user
+  const existing = await this.prisma.todo.findFirst({
+    where: { id, userId },   // both conditions in one query
+  });
+
+  if (!existing) {
+    // Don't reveal whether it exists but belongs to someone else
+    throw new NotFoundException(ERROR_MESSAGES.TODO_NOT_FOUND);
+  }
+
+  return this.prisma.todo.update({
+    where: { id },
+    data:  { ...dto, updatedAt: new Date() },
+  });
+}
+```
+
+### Rule 2: Never expose passwordHash
+```typescript
+// After every user query — sanitize before return
+private sanitizeUser(user: User): SafeUser {
+  const { passwordHash: _, ...safe } = user;
+  return safe;
+}
+```
+
+### Rule 3: Generic auth error messages
+```typescript
+// ❌ Reveals which field is wrong — security risk
+if (!user) throw new UnauthorizedException('Email not found');
+if (!valid) throw new UnauthorizedException('Wrong password');
+
+// ✅ Generic message — attacker can't enumerate emails
+if (!user || !valid) {
+  throw new UnauthorizedException(ERROR_MESSAGES.INVALID_CREDENTIALS);
+}
+```
+
+### Rule 4: Generic forgot password response
+```typescript
+// ✅ Always return 200 regardless of whether email exists
+async forgotPassword(email: string): Promise<{ message: string }> {
+  const user = await this.prisma.user.findUnique({
+    where: { email: email.toLowerCase() }
+  });
+
+  if (user) {
+    // Only send email if user exists — but always return success
+    await this.sendResetEmail(user);
+  }
+
+  // Same response either way — don't reveal email existence
+  return { message: SUCCESS_MESSAGES.RESET_EMAIL_SENT };
+}
+```
+
+### Rule 5: Validate JWT secret on startup
+```typescript
+// In main.ts or app startup
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret || jwtSecret.length < 32) {
+  throw new Error('JWT_SECRET must be at least 32 characters');
+}
+if (process.env.JWT_SECRET === process.env.JWT_REFRESH_SECRET) {
+  throw new Error('JWT_SECRET and JWT_REFRESH_SECRET must be different');
+}
+```
+
+---
+
+## ERROR HANDLING RULES
+
+### Rule 1: GlobalExceptionFilter catches everything
+Must handle:
+- HttpException → correct status code
+- PrismaClientKnownRequestError → P2002 (409), P2025 (404)
+- JsonWebTokenError → 401
+- TokenExpiredError → 401
+- Unknown errors → 500
+
+### Rule 2: Services throw NestJS exceptions
+```typescript
+// ✅ NestJS maps these to correct HTTP status codes
+throw new NotFoundException(ERROR_MESSAGES.TODO_NOT_FOUND);
+throw new ConflictException(ERROR_MESSAGES.EMAIL_ALREADY_EXISTS);
+throw new UnauthorizedException(ERROR_MESSAGES.INVALID_CREDENTIALS);
+throw new ForbiddenException(ERROR_MESSAGES.TODO_ACCESS_DENIED);
+throw new BadRequestException(ERROR_MESSAGES.INVALID_VERIFY_TOKEN);
+```
+
+### Rule 3: Email failures never throw
+```typescript
+// ✅ Email is non-critical — log and continue
+this.mail
+  .sendWelcomeEmail(user.email, { name: user.name, loginUrl })
+  .catch((err: unknown) =>
+    this.logger.error(
+      `Welcome email failed for ${user.email}`,
+      err instanceof Error ? err.stack : String(err)
+    )
+  );
+// Don't await — don't let email failure break signup
+```
+
+### Rule 4: WebSocket emissions never throw
+```typescript
+// ✅ Fire and forget for websocket events
+try {
+  this.gateway.emitToUser(
+    userId,
+    SOCKET_EVENTS.TODO_CREATED,
+    todo
+  );
+} catch (err: unknown) {
+  this.logger.warn(
+    `WS emit failed for user ${userId}`,
+    err instanceof Error ? err.message : String(err)
+  );
+  // Continue — WS failure doesn't fail the HTTP request
+}
+```
+
+---
+
+## CRON JOB RULES
+
+### Rule 1: Always wrap in try/catch
+```typescript
+// ❌ Uncaught error kills the scheduler
+@Cron(CRON_EXPRESSIONS.EVERY_HOUR)
+async checkDeadlines(): Promise<void> {
+  const todos = await this.findTodos(); // throws = scheduler dies
+}
+
+// ✅ Always catch — scheduler must survive errors
+@Cron(CRON_EXPRESSIONS.EVERY_HOUR)
+async checkDeadlines(): Promise<void> {
+  const start = Date.now();
+  this.logger.log('⏰ Deadline check started');
+  try {
+    await this.runDeadlineCheck();
+    this.logger.log(`✅ Complete in ${Date.now() - start}ms`);
+  } catch (error: unknown) {
+    this.logger.error(
+      '❌ Deadline check failed',
+      error instanceof Error ? error.stack : String(error)
+    );
+  }
+}
+```
+
+### Rule 2: Use CRON_EXPRESSIONS constants
+```typescript
+// ❌ Magic string
+@Cron('0 * * * *')
+
+// ✅ Named constant
+@Cron(CRON_EXPRESSIONS.EVERY_HOUR)
+```
+
+### Rule 3: Idempotent jobs — check before acting
+```typescript
+// Check if already notified in this window before sending
+const alreadyNotified = await this.prisma.notification.findFirst({
+  where: {
+    todoId:    todo.id,
+    type:      'DEADLINE_24H',
+    createdAt: { gte: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+  },
+});
+
+if (!alreadyNotified) {
+  await this.sendDeadlineNotification(todo);
+}
+```
+
+---
+
+## WEBSOCKET GATEWAY RULES
+
+### Rule 1: Authenticate every socket connection
+```typescript
+// In afterInit — middleware runs before any event handler
+afterInit(server: Server): void {
+  server.use(async (socket: Socket, next) => {
+    try {
+      const token = socket.handshake.auth.token as string | undefined;
+      if (!token) throw new Error('No token');
+
+      const payload = this.jwtService.verify<JwtPayload>(
+        token.replace(AUTH_HEADER.BEARER_PREFIX, ''),
+        { secret: this.config.get('JWT_SECRET') }
+      );
+
+      socket.data.userId = payload.sub;
+      next();
+    } catch {
+      next(new Error('Authentication failed'));
+    }
+  });
+}
+```
+
+### Rule 2: Use SOCKET_EVENTS constants
+```typescript
+// ❌ Hardcoded event name
+this.server.to(`user:${userId}`).emit('todo:created', todo);
+
+// ✅ Constants
+this.server
+  .to(SOCKET_ROOMS.USER(userId))
+  .emit(SOCKET_EVENTS.TODO_CREATED, todo);
+```
+
+### Rule 3: Room-based user targeting
+```typescript
+// On connect: join personal room
+socket.join(SOCKET_ROOMS.USER(userId));
+
+// Emit to specific user: reaches ALL their devices
+this.server
+  .to(SOCKET_ROOMS.USER(targetUserId))
+  .emit(SOCKET_EVENTS.NOTIFICATION_NEW, notification);
+```
+
+---
+
+## SWAGGER RULES
+
+### Rule 1: Every controller has @ApiTags
+```typescript
+@ApiTags('todos')  // groups endpoints in Swagger UI
+@Controller('todos')
+export class TodosController { }
+```
+
+### Rule 2: Every protected route has @ApiBearerAuth
+```typescript
+@ApiBearerAuth()   // shows lock icon in Swagger UI
+@UseGuards(JwtAuthGuard)
+@Get()
+findAll() { }
+```
+
+### Rule 3: Every endpoint has @ApiOperation + @ApiResponse
+```typescript
+@ApiOperation({ summary: 'Get all todos for current user' })
+@ApiResponse({ status: 200,  description: 'Todos retrieved',
+               type: [TodoResponseDto] })
+@ApiResponse({ status: 401,  description: 'Unauthorized' })
+@Get()
+findAll(): Promise<Todo[]> { }
+```
+
+### Rule 4: Every DTO field has @ApiProperty
+```typescript
+export class CreateTodoDto {
+  @ApiProperty({
+    description: 'Todo title',
+    example:     'Learn NestJS',
+    maxLength:   200,
+  })
+  @IsString()
+  title: string;
+
+  @ApiPropertyOptional({
+    description: 'Detailed description',
+    example:     'Study modules, controllers, services',
+  })
+  @IsOptional()
+  description?: string;
+}
+```
+
+---
+
+## LOGGER RULES
+
+### Rule 1: Use NestJS Logger — never console.log
+```typescript
+// ❌ Never in production
+console.log('User created:', user);
+console.error('Error:', error);
+
+// ✅ NestJS Logger with context
+private readonly logger = new Logger(AuthService.name);
+
+this.logger.log(`User created: ${user.id}`);
+this.logger.error('Login failed', error instanceof Error
+  ? error.stack : String(error));
+this.logger.warn(`Token refresh for expired session: ${userId}`);
+this.logger.debug(`Query params: ${JSON.stringify(params)}`);
+```
+
+### Rule 2: Log at correct levels
+```
+logger.log()    → normal operations (user created, email sent)
+logger.warn()   → recoverable issues (retry, fallback used)
+logger.error()  → failures (DB error, API down, cron failed)
+logger.debug()  → development info (query params, payloads)
+logger.verbose()→ detailed tracing (each step of a process)
+```
+
+---
+
+## CONFIG RULES
+
+### Rule 1: All env vars via ConfigService
+```typescript
+// ❌ Direct process.env access in services
+const secret = process.env.JWT_SECRET;
+
+// ✅ ConfigService (except main.ts)
+constructor(private readonly config: ConfigService) {}
+
+const secret = this.config.get<string>('JWT_SECRET');
+const port   = this.config.get<number>('PORT', APP_CONFIG.DEFAULT_PORT);
+```
+
+### Rule 2: Validate env vars on startup
+```typescript
+// In ConfigModule setup
+ConfigModule.forRoot({
+  isGlobal: true,
+  validationSchema: Joi.object({
+    DATABASE_URL:         Joi.string().required(),
+    JWT_SECRET:           Joi.string().min(32).required(),
+    JWT_REFRESH_SECRET:   Joi.string().min(32).required(),
+    JWT_EXPIRES_IN:       Joi.string().default('15m'),
+    SMTP_HOST:            Joi.string().required(),
+    SMTP_USER:            Joi.string().email().required(),
+    PORT:                 Joi.number().default(3000),
+    NODE_ENV:             Joi.string()
+                             .valid('development', 'production', 'test')
+                             .default('development'),
+  }),
+})
+```
+
+---
+
+## FILE NAMING RULES
+
+```
+Modules:      kebab-case.module.ts      (auth.module.ts)
+Controllers:  kebab-case.controller.ts  (todos.controller.ts)
+Services:     kebab-case.service.ts     (todos.service.ts)
+Guards:       kebab-case.guard.ts       (jwt-auth.guard.ts)
+Strategies:   kebab-case.strategy.ts   (jwt.strategy.ts)
+Filters:      kebab-case.filter.ts     (global-exception.filter.ts)
+Interceptors: kebab-case.interceptor.ts(transform.interceptor.ts)
+Pipes:        kebab-case.pipe.ts       (validation.pipe.ts)
+DTOs:         kebab-case.dto.ts        (create-todo.dto.ts)
+Decorators:   kebab-case.decorator.ts  (current-user.decorator.ts)
+Types:        kebab-case.type.ts       (jwt-payload.type.ts)
+Constants:    kebab-case.constants.ts  (error.constants.ts)
+Schedulers:   kebab-case.scheduler.ts  (deadline.scheduler.ts)
+Gateways:     kebab-case.gateway.ts    (notifications.gateway.ts)
+```
+
+---
+
+## IMPORT ORDER RULE
+
+```typescript
+// 1. NestJS core
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+
+// 2. Third-party
+import * as bcrypt from 'bcryptjs';
+import { JwtService } from '@nestjs/jwt';
+
+// 3. Prisma
+import { PrismaService } from '../prisma/prisma.service';
+import { User, Todo, Prisma } from '@prisma/client';
+
+// 4. Internal modules
+import { MailService } from '../mail/mail.service';
+import { NotificationsGateway } from '../notifications/notifications.gateway';
+
+// 5. DTOs
+import { CreateTodoDto } from './dto/create-todo.dto';
+import { TodoResponseDto } from './dto/todo-response.dto';
+
+// 6. Types
+import type { AuthUser } from '../common/types/auth-user.type';
+
+// 7. Constants
+import {
+  ERROR_MESSAGES,
+  SUCCESS_MESSAGES,
+  SOCKET_EVENTS,
+  SOCKET_ROOMS,
+  SECURITY,
+} from '../common/constants';
+```
+
+---
+
+## WHAT TO NEVER DO
+
+```typescript
+// ❌ NEVER
+any                              // no any types ever
+console.log()                    // use NestJS Logger
+process.env.VAR (in services)   // use ConfigService
+hardcoded strings/numbers        // use constants
+raw userId from params           // use @CurrentUser()
+skip ownership verification      // always verify userId
+select user without SAFE_USER_SELECT // passwordHash leak
+email send without .catch()      // always graceful
+throw in @Cron without catch     // kills scheduler
+magic cron expressions           // use CRON_EXPRESSIONS
+raw socket events strings        // use SOCKET_EVENTS
+missing @ApiBearerAuth           // all protected routes need it
+missing @ApiProperty on DTOs     // all DTO fields need it
+missing @ApiTags on controllers  // all controllers need it
+```
+
+---
+
+## WHAT TO ALWAYS DO
+
+```typescript
+// ✅ ALWAYS
+Explicit return types on all async methods
+'unknown' in catch blocks with instanceof checks
+Prisma types for all DB-related types
+Constants for ALL magic values
+SAFE_USER_SELECT for all user queries
+Prisma error handling (P2002, P2025, P2003)
+Ownership verification before any mutation
+try/catch in every @Cron method
+Fire-and-forget for email + WebSocket
+NestJS Logger with service name context
+@ApiTags, @ApiBearerAuth, @ApiOperation, @ApiResponse
+@ApiProperty on every DTO field
+ParseUUIDPipe on all :id params
+@Transform before @Is* in DTOs
+ConfigService for all env vars
+```

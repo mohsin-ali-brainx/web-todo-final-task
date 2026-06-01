@@ -1,5 +1,12 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { ToastType } from '../../components/ui/Toast';
+import type { NotificationFilter } from '../../types/notification.types';
+import type {
+  TodoFilter,
+  TodoPriorityFilter,
+  TodoSortBy,
+  TodoSortOrder,
+} from '../../types/todo.types';
 
 export interface ToastItem {
   id: string;
@@ -8,12 +15,27 @@ export interface ToastItem {
   type?: ToastType;
 }
 
+export interface TodoFilters {
+  filter: TodoFilter;
+  priority: TodoPriorityFilter;
+  category: string;
+  search: string;
+  sortBy: TodoSortBy;
+  sortOrder: TodoSortOrder;
+}
+
 export interface UiState {
   toasts: ToastItem[];
   sidebarCollapsed: boolean;
   mobileSidebarOpen: boolean;
   createTodoModalOpen: boolean;
   closeModalsNonce: number;
+  todoFilters: TodoFilters;
+  todoPage: number;
+  panelTodoId: string | null;
+  dismissedTodoFetchError: boolean;
+  notificationFilter: NotificationFilter;
+  notificationPage: number;
 }
 
 const initialState: UiState = {
@@ -22,6 +44,19 @@ const initialState: UiState = {
   mobileSidebarOpen: false,
   createTodoModalOpen: false,
   closeModalsNonce: 0,
+  todoFilters: {
+    filter: 'all',
+    priority: 'all',
+    category: 'all',
+    search: '',
+    sortBy: 'date',
+    sortOrder: 'desc',
+  },
+  todoPage: 1,
+  panelTodoId: null,
+  dismissedTodoFetchError: false,
+  notificationFilter: 'all',
+  notificationPage: 1,
 };
 
 const uiSlice = createSlice({
@@ -54,6 +89,29 @@ const uiSlice = createSlice({
     requestCloseModals: (state) => {
       state.createTodoModalOpen = false;
       state.closeModalsNonce += 1;
+    },
+    setTodoFilters: (state, action: PayloadAction<Partial<TodoFilters>>) => {
+      state.todoFilters = { ...state.todoFilters, ...action.payload };
+      state.todoPage = 1;
+    },
+    setTodoPage: (state, action: PayloadAction<number>) => {
+      state.todoPage = action.payload;
+    },
+    setPanelTodoId: (state, action: PayloadAction<string | null>) => {
+      state.panelTodoId = action.payload;
+    },
+    dismissTodoFetchError: (state) => {
+      state.dismissedTodoFetchError = true;
+    },
+    setNotificationFilter: (
+      state,
+      action: PayloadAction<NotificationFilter>,
+    ) => {
+      state.notificationFilter = action.payload;
+      state.notificationPage = 1;
+    },
+    setNotificationPage: (state, action: PayloadAction<number>) => {
+      state.notificationPage = action.payload;
     },
   },
 });

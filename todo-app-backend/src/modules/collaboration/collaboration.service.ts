@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { CollaboratorRole, NotificationType, Prisma } from '@prisma/client';
 import { ERROR_MESSAGES, SUCCESS_MESSAGES } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationsService } from '../notifications/notifications.service';

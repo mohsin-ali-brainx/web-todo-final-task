@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { User } from '@prisma/client';
 import { ERROR_MESSAGES } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { SafeUser, SAFE_USER_SELECT } from './dto/user-response.dto';
 
 @Injectable()

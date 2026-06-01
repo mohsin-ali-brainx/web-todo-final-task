@@ -13,8 +13,8 @@ import {
   PAGINATION,
   SOCKET_EVENTS,
 } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
-import { PaginatedResponse } from '../common/types/paginated-response.type';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PaginatedResponse } from '../../common/types/paginated-response.type';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateTodoDto, TodoPriorityDto } from './dto/create-todo.dto';

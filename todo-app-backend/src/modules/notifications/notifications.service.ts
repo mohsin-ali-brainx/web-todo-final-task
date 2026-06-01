@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Notification, NotificationType, Prisma } from '@prisma/client';
 import { ERROR_MESSAGES, PAGINATION } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
-import { PaginatedResponse } from '../common/types/paginated-response.type';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PaginatedResponse } from '../../common/types/paginated-response.type';
 import { NotificationQueryDto } from './dto/notification-query.dto';
 import { NotificationResponseDto } from './dto/notification-response.dto';
 import { NotificationsGateway } from './notifications.gateway';

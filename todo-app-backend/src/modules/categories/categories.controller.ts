@@ -15,7 +15,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { SafeUser } from '../users/dto/user-response.dto';
+import { AuthUser } from '../../common/types/auth-user.type';
 import { CategoriesService } from './categories.service';
 import {
   CreateCategoryDto,
@@ -33,7 +33,7 @@ export class CategoriesController {
   @ApiOperation({ summary: 'Get all categories for current user' })
   @ApiResponse({ status: 200, description: 'Categories retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async findAll(@CurrentUser() user: SafeUser): Promise<CategoryResponseDto[]> {
+  async findAll(@CurrentUser() user: AuthUser): Promise<CategoryResponseDto[]> {
     return this.categoriesService.findAll(user.id);
   }
 
@@ -43,7 +43,7 @@ export class CategoriesController {
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async create(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CreateCategoryDto,
   ): Promise<CategoryResponseDto> {
     return this.categoriesService.create(user.id, dto);
@@ -56,7 +56,7 @@ export class CategoriesController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Category not found' })
   async update(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCategoryDto,
   ): Promise<CategoryResponseDto> {
@@ -70,7 +70,7 @@ export class CategoriesController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Category not found' })
   async delete(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CategoryResponseDto> {
     return this.categoriesService.delete(user.id, id);

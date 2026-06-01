@@ -1,12 +1,12 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import { Request } from 'express';
-import { SafeUser } from '../../modules/users/dto/user-response.dto';
+import { AuthUser } from '../types/auth-user.type';
 
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): SafeUser => {
+  (_data: unknown, ctx: ExecutionContext): AuthUser => {
     const request = ctx
       .switchToHttp()
-      .getRequest<Request & { user: SafeUser }>();
+      .getRequest<Request & { user: AuthUser }>();
     return request.user;
   },
 );

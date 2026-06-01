@@ -11,7 +11,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AUTH_THROTTLE } from '../../common/constants';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { SafeUser } from '../users/dto/user-response.dto';
+import { AuthUser } from '../../common/types/auth-user.type';
 import { AuthService } from './auth.service';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
@@ -126,7 +126,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Get current user profile' })
   @ApiResponse({ status: 200, description: 'Profile retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getMe(@CurrentUser() user: SafeUser): Promise<SafeUser> {
+  async getMe(@CurrentUser() user: AuthUser): Promise<AuthUser> {
     return this.authService.getMe(user.id);
   }
 }

@@ -1,6 +1,6 @@
 # Todo App Frontend
 
-React single-page application for managing todos with real-time updates, collaboration, categories, and notifications. State is managed with Redux Toolkit and Redux Saga; forms use React Hook Form with Zod validation.
+React single-page application for managing todos with real-time updates, collaboration, categories, and notifications. Server state is managed with RTK Query; client UI state uses Redux Toolkit slices. Forms use React Hook Form with Zod validation.
 
 ## Prerequisites
 
@@ -69,54 +69,50 @@ Use seed credentials from the backend README (`alice@test.com` / `Password123!`)
 ```mermaid
 flowchart TB
   subgraph store [Redux Store]
+    api[RTK Query api slice]
     auth[auth]
-    todos[todos]
-    categories[categories]
-    collaboration[collaboration]
-    notifications[notifications]
     ui[ui]
   end
 
-  subgraph sagas [Redux Sagas]
-    authSagas[authSagas]
-    todoSagas[todoSagas]
-    categorySagas[categorySagas]
-    collaborationSagas[collaborationSagas]
-    notificationSagas[notificationSagas]
+  subgraph endpoints [RTK Query endpoints]
+    authEndpoints[authEndpoints]
+    todosEndpoints[todosEndpoints]
+    categoriesEndpoints[categoriesEndpoints]
+    collaborationEndpoints[collaborationEndpoints]
+    notificationsEndpoints[notificationsEndpoints]
   end
 
-  auth --> authSagas
-  todos --> todoSagas
-  categories --> categorySagas
-  collaboration --> collaborationSagas
-  notifications --> notificationSagas
+  api --> authEndpoints
+  api --> todosEndpoints
+  api --> categoriesEndpoints
+  api --> collaborationEndpoints
+  api --> notificationsEndpoints
 
-  authSagas --> API[Axios API Client]
-  todoSagas --> API
-  categorySagas --> API
-  collaborationSagas --> API
-  notificationSagas --> API
+  authEndpoints --> API[Axios API Client]
+  todosEndpoints --> API
+  categoriesEndpoints --> API
+  collaborationEndpoints --> API
+  notificationsEndpoints --> API
 
   AppLayout --> useSocket[useSocket hook]
   useSocket --> WS[Socket.IO]
+  useSocket --> api
 ```
 
-| Slice | Responsibility |
-|-------|----------------|
-| `auth` | User session, tokens, login/signup/verify/reset flows |
-| `todos` | Todo list, filters, pagination, detail panel, optimistic toggle |
-| `categories` | User categories for filtering and assignment |
-| `collaboration` | Collaborators and pending invites |
-| `notifications` | In-app notifications and unread count |
-| `ui` | Toasts, sidebar state, create-todo modal, global modal close |
+| Slice / layer | Responsibility |
+|---------------|----------------|
+| `api` (RTK Query) | Cached server data: todos, categories, collaboration, notifications |
+| `auth` | Authenticated user session (tokens live in `localStorage`) |
+| `ui` | Toasts, sidebar state, filters, pagination, modals, detail panel |
 
 ## Key design decisions
 
-- **Redux Saga for side effects** — API calls, token refresh, and session restore live in sagas; slices hold pure state transitions.
-- **Persisted session** — Access and refresh tokens in `localStorage`; `restoreSessionRequest` on app load refreshes before rendering routes.
+- **RTK Query for server state** — All REST calls go through injected endpoints with tag-based cache invalidation and optimistic toggle updates.
+- **Redux slices for client state only** — `auth` holds the current user; `ui` holds filters, modals, and toasts.
+- **Persisted session** — Access and refresh tokens in `localStorage`; `useAuthSession` restores the user on app load before routes render.
 - **Axios interceptors** — 401 triggers refresh; failed refresh clears session and redirects to login.
-- **Optimistic todo toggle** — Checkbox updates immediately; saga reconciles with server response.
-- **WebSocket sync** — `useSocket` connects when authenticated; todo and notification events update the store and show toasts; disconnects on logout.
+- **Optimistic todo toggle** — RTK Query `onQueryStarted` patches cached lists immediately; rolls back on failure.
+- **WebSocket sync** — `useSocket` connects when authenticated; events patch RTK Query cache and show toasts; disconnects on logout.
 - **Zod + React Hook Form** — All auth and todo forms share schema-driven validation.
 - **Error boundary** — Catches render errors at the root with a reload fallback.
 - **Keyboard shortcuts** — `n` opens new todo (outside inputs); `Escape` closes modals and the detail panel.

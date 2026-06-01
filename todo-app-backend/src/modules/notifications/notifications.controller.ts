@@ -6,8 +6,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { SafeUser } from '../users/dto/user-response.dto';
-import { PaginatedResponse } from '../common/types/paginated-response.type';
+import { AuthUser } from '../../common/types/auth-user.type';
+import { PaginatedResponse } from '../../common/types/paginated-response.type';
 import { NotificationQueryDto } from './dto/notification-query.dto';
 import { NotificationResponseDto } from './dto/notification-response.dto';
 import { NotificationsService } from './notifications.service';
@@ -23,7 +23,7 @@ export class NotificationsController {
   @ApiResponse({ status: 200, description: 'Notifications retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async findAll(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Query() query: NotificationQueryDto,
   ): Promise<PaginatedResponse<NotificationResponseDto>> {
     return this.notificationsService.findAll(user.id, query);
@@ -34,7 +34,7 @@ export class NotificationsController {
   @ApiResponse({ status: 200, description: 'Unread count retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getUnreadCount(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
   ): Promise<{ count: number }> {
     return this.notificationsService.getUnreadCount(user.id);
   }
@@ -44,7 +44,7 @@ export class NotificationsController {
   @ApiResponse({ status: 200, description: 'All notifications marked as read' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async markAllAsRead(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
   ): Promise<{ updated: number }> {
     return this.notificationsService.markAllAsRead(user.id);
   }
@@ -55,7 +55,7 @@ export class NotificationsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Notification not found' })
   async markAsRead(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<NotificationResponseDto> {
     return this.notificationsService.markAsRead(user.id, id);
@@ -67,7 +67,7 @@ export class NotificationsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Notification not found' })
   async delete(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{ id: string }> {
     return this.notificationsService.delete(user.id, id);

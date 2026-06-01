@@ -5,7 +5,7 @@ import {
   CRON_EXPRESSIONS,
   DEADLINE,
 } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { NotificationsService } from './notifications.service';
 

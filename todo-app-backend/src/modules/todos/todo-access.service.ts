@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { CollaboratorRole, Prisma, Todo } from '@prisma/client';
 import { ERROR_MESSAGES } from '../../common/constants';
-import { PrismaService } from '../../config/prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 
 const todoWithCollaboratorsInclude = {
   category: true,

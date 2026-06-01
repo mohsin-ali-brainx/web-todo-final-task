@@ -7,6 +7,7 @@ import type {
   TodoStats,
   UpdateTodoPayload,
 } from '../types/todo.types';
+import type { RootState } from '../store';
 import { baseApi } from './baseApi';
 
 export const todosApi = baseApi.injectEndpoints({
@@ -68,6 +69,35 @@ export const todosApi = baseApi.injectEndpoints({
         url: API_ENDPOINTS.TODOS.TOGGLE(id),
         method: 'PATCH',
       }),
+      async onQueryStarted(id, { dispatch, queryFulfilled, getState }) {
+        const patches: { undo: () => void }[] = [];
+        const cachedArgs = todosApi.util.selectCachedArgsForQuery(
+          getState() as RootState,
+          'getTodos',
+        );
+        for (const args of cachedArgs) {
+          const patch = dispatch(
+            todosApi.util.updateQueryData('getTodos', args, (draft) => {
+              const todo = draft.data.find((t) => t.id === id);
+              if (todo) {
+                todo.completed = !todo.completed;
+              }
+            }),
+          );
+          patches.push(patch);
+        }
+        const detailPatch = dispatch(
+          todosApi.util.updateQueryData('getTodoById', id, (draft) => {
+            draft.completed = !draft.completed;
+          }),
+        );
+        patches.push(detailPatch);
+        try {
+          await queryFulfilled;
+        } catch {
+          patches.forEach((p) => p.undo());
+        }
+      },
       invalidatesTags: (_result, _error, id) => [
         { type: 'Todo', id },
         { type: 'Todo', id: 'LIST' },

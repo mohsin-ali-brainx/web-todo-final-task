@@ -2,11 +2,17 @@ import { useEffect, useRef } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { SOCKET_URL, TIMING } from '../constants/config';
 import { SOCKET_EVENTS } from '../constants/ui';
+import {
+  applySocketNotification,
+  applySocketPendingInvite,
+  applySocketTodoCreated,
+  applySocketTodoDeleted,
+  applySocketTodoToggle,
+  applySocketTodoUpdated,
+} from '../api/socketCache';
+import { store } from '../store';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { selectIsAuthenticated } from '../store/selectors/authSelectors';
-import { todoActions } from '../store/slices/todoSlice';
-import { notificationActions } from '../store/slices/notificationSlice';
-import { collaborationActions } from '../store/slices/collaborationSlice';
 import { uiActions } from '../store/slices/uiSlice';
 import { getAccessToken } from '../utils/tokenStorage';
 import type { Todo } from '../types/todo.types';
@@ -40,23 +46,23 @@ export function useSocket(): void {
     socketRef.current = socket;
 
     socket.on(SOCKET_EVENTS.TODO_CREATED, (todo: Todo) => {
-      dispatch(todoActions.applySocketTodoCreated(todo));
+      applySocketTodoCreated(dispatch, () => store.getState(), todo);
     });
 
     socket.on(SOCKET_EVENTS.TODO_UPDATED, (todo: Todo) => {
-      dispatch(todoActions.replaceTodo(todo));
+      applySocketTodoUpdated(dispatch, () => store.getState(), todo);
     });
 
     socket.on(SOCKET_EVENTS.TODO_DELETED, (payload: { id: string }) => {
-      dispatch(todoActions.applySocketTodoDeleted(payload));
+      applySocketTodoDeleted(dispatch, () => store.getState(), payload.id);
     });
 
     socket.on(SOCKET_EVENTS.TODO_TOGGLE, (payload: { id: string; completed: boolean }) => {
-      dispatch(todoActions.applySocketTodoToggle(payload));
+      applySocketTodoToggle(dispatch, () => store.getState(), payload);
     });
 
     socket.on(SOCKET_EVENTS.NOTIFICATION_NEW, (notification: Notification) => {
-      dispatch(notificationActions.addNotification(notification));
+      applySocketNotification(dispatch, () => store.getState(), notification);
       dispatch(
         uiActions.showToast({
           title: notification.title,
@@ -81,7 +87,7 @@ export function useSocket(): void {
           role: 'viewer',
           invitedAt: new Date().toISOString(),
         };
-        dispatch(collaborationActions.applySocketInvite(invite));
+        applySocketPendingInvite(dispatch, invite);
         dispatch(
           uiActions.showToast({
             message: `${payload.inviterName} invited you to collaborate on "${payload.todoTitle}"`,

@@ -17,8 +17,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { SafeUser } from '../users/dto/user-response.dto';
-import { PaginatedResponse } from '../common/types/paginated-response.type';
+import { AuthUser } from '../../common/types/auth-user.type';
+import { PaginatedResponse } from '../../common/types/paginated-response.type';
 import { CreateTodoDto } from './dto/create-todo.dto';
 import { TodoQueryDto } from './dto/todo-query.dto';
 import { TodoResponseDto } from './dto/todo-response.dto';
@@ -37,7 +37,7 @@ export class TodosController {
   @ApiResponse({ status: 200, description: 'Todos retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async findAll(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Query() query: TodoQueryDto,
   ): Promise<PaginatedResponse<TodoResponseDto>> {
     return this.todosService.findAll(user.id, query);
@@ -47,7 +47,7 @@ export class TodosController {
   @ApiOperation({ summary: 'Get todo statistics for current user' })
   @ApiResponse({ status: 200, description: 'Statistics retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getStats(@CurrentUser() user: SafeUser): Promise<TodoStatsDto> {
+  async getStats(@CurrentUser() user: AuthUser): Promise<TodoStatsDto> {
     return this.todosService.getStats(user.id);
   }
 
@@ -57,7 +57,7 @@ export class TodosController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Todo not found' })
   async findOne(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TodoResponseDto> {
     return this.todosService.findOne(user.id, id);
@@ -69,7 +69,7 @@ export class TodosController {
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async create(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Body() dto: CreateTodoDto,
   ): Promise<TodoResponseDto> {
     return this.todosService.create(user.id, dto);
@@ -82,7 +82,7 @@ export class TodosController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Todo not found' })
   async update(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateTodoDto,
   ): Promise<TodoResponseDto> {
@@ -96,7 +96,7 @@ export class TodosController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Todo not found' })
   async remove(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{ id: string }> {
     return this.todosService.remove(user.id, id);
@@ -109,7 +109,7 @@ export class TodosController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Todo not found' })
   async toggle(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TodoResponseDto> {
     return this.todosService.toggle(user.id, id);

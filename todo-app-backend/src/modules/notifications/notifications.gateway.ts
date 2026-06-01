@@ -16,7 +16,7 @@ import {
   SOCKET_NAMESPACE,
   SOCKET_ROOMS,
 } from '../../common/constants';
-import { JwtPayload } from '../common/types/jwt-payload.type';
+import { JwtPayload } from '../../common/types/jwt-payload.type';
 import { TodoResponseDto } from '../todos/dto/todo-response.dto';
 
 interface AuthenticatedSocket extends Socket {

@@ -1,29 +1,28 @@
-import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { LoadingPage } from './components/LoadingPage';
 import { ToastProvider } from './components/providers/ToastProvider';
 import { AuthLayout } from './components/layout/AuthLayout';
 import { ROUTES } from './constants/routes';
-import { ProtectedRoute } from './features/auth/components/ProtectedRoute';
-import { PublicRoute } from './features/auth/components/PublicRoute';
-import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage';
-import { LoginPage } from './features/auth/pages/LoginPage';
-import { ResetPasswordPage } from './features/auth/pages/ResetPasswordPage';
-import { SignupPage } from './features/auth/pages/SignupPage';
-import { VerifyEmailPage } from './features/auth/pages/VerifyEmailPage';
-import { PendingInvites } from './features/collaboration/components/PendingInvites';
-import { NotFoundPage } from './features/errors/pages/NotFoundPage';
-import { NotificationList } from './features/notifications/components/NotificationList';
-import { TodoDetailPage } from './features/todos/pages/TodoDetailPage';
-import { CategoriesPage } from './features/categories/pages/CategoriesPage';
-import { TodosPage } from './features/todos/pages/TodosPage';
-import { useAppDispatch, useAppSelector } from './store/hooks';
+import { ProtectedRoute } from './pages/auth/components/ProtectedRoute';
+import { PublicRoute } from './pages/auth/components/PublicRoute';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
+import { LoginPage } from './pages/auth/LoginPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { SignupPage } from './pages/auth/SignupPage';
+import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
+import { PendingInvites } from './pages/collaboration/PendingInvites';
+import { NotFoundPage } from './pages/errors/NotFoundPage';
+import { NotificationList } from './pages/notifications/NotificationList';
+import { TodoDetailPage } from './pages/todos/TodoDetailPage';
+import { CategoriesPage } from './pages/categories/CategoriesPage';
+import { TodosPage } from './pages/todos/TodosPage';
+import { useAuthSession } from './hooks/useAuthSession';
+import { useAppSelector } from './store/hooks';
 import {
   selectAuthLoading,
   selectIsAuthenticated,
 } from './store/selectors/authSelectors';
-import { authActions } from './store/slices/authSlice';
 
 function RootRedirect(): React.ReactElement {
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
@@ -67,12 +66,8 @@ function AppRoutes(): React.ReactElement {
 }
 
 function App(): React.ReactElement {
-  const dispatch = useAppDispatch();
+  useAuthSession();
   const isLoading = useAppSelector(selectAuthLoading);
-
-  useEffect(() => {
-    dispatch(authActions.restoreSessionRequest());
-  }, [dispatch]);
 
   if (isLoading) {
     return <LoadingPage />;

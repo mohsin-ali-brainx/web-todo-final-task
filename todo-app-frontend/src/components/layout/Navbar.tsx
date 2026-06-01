@@ -4,10 +4,9 @@ import { ROUTES } from '../../constants/routes';
 import { TIMING } from '../../constants/config';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useAuth } from '../../hooks/useAuth';
-import { NotificationBell } from '../../features/notifications/components/NotificationBell';
+import { NotificationBell } from '../../pages/notifications/components/NotificationBell';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
-import { selectTodoFilters } from '../../store/selectors/todoSelectors';
-import { todoActions } from '../../store/slices/todoSlice';
+import { selectTodoFilters } from '../../store/selectors/uiSelectors';
 import { uiActions } from '../../store/slices/uiSlice';
 import { Avatar } from '../ui/Avatar';
 import { Dropdown } from '../ui/Dropdown';
@@ -25,8 +24,7 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     if (debouncedSearch !== filters.search) {
-      dispatch(todoActions.setFilters({ search: debouncedSearch }));
-      dispatch(todoActions.setPage(1));
+      dispatch(uiActions.setTodoFilters({ search: debouncedSearch }));
     }
   }, [debouncedSearch, filters.search, dispatch]);
 

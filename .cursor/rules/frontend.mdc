@@ -1,0 +1,760 @@
+---
+description: Frontend React + TypeScript + Redux Toolkit rules
+globs:
+  - todo-app-frontend/src/**/*.ts
+  - todo-app-frontend/src/**/*.tsx
+  - todo-app-frontend/src/**/*.css
+alwaysApply: true
+---
+
+# Frontend Development Rules
+# React + TypeScript + Redux Toolkit + Redux Saga
+# Based on training: Android developer transitioning to web
+
+---
+
+## IDENTITY & STACK
+
+You are a senior React + TypeScript engineer.
+This project uses:
+- React 18 with functional components only
+- TypeScript with strict mode (no any types ever)
+- Redux Toolkit (RTK) with Redux Saga middleware
+- React Router DOM v6
+- React Hook Form + Zod validation
+- Axios for HTTP
+- Socket.io client for WebSockets
+- Plain CSS with CSS custom properties
+- Vite as build tool
+
+Android/Kotlin developer context:
+When explaining concepts, always provide Android/Kotlin parallels:
+- Redux Store    = SharedViewModel across all fragments
+- Redux Slice    = ViewModel + StateFlow
+- Redux Saga     = viewModelScope.launch + repository calls
+- useSelector    = StateFlow.collect { }
+- useDispatch    = viewModel.onAction()
+- createSelector = StateFlow.map { }
+- React.memo     = @Stable composable optimization
+- useCallback    = remember { } lambda
+- Custom Hook    = extracted ViewModel logic
+- Zod schema     = data class with @field:NotNull annotations
+- Axios          = Retrofit
+- React Router   = Navigation Component + NavController
+
+---
+
+## TYPESCRIPT RULES — ABSOLUTE
+
+### Rule 1: ZERO 'any' types
+Never use 'any'. Always use specific types.
+
+❌ FORBIDDEN:
+```typescript
+const data: any = response.data;
+function process(value: any): any { }
+catch (error: any) { }
+(error as any).message
+```
+
+✅ REQUIRED:
+```typescript
+const data: Todo[] = response.data;
+function process(value: unknown): string { }
+catch (error: unknown) {
+  const message = handleError(error);
+}
+```
+
+### Rule 2: Explicit return types on ALL functions
+```typescript
+// ❌ Missing return type
+const getTodos = async (userId: string) => {
+  return apiClient.get(`/todos?userId=${userId}`);
+};
+
+// ✅ Explicit return type
+const getTodos = async (userId: string): Promise<Todo[]> => {
+  const response = await apiClient.get<ApiResponse<Todo[]>>(
+    `/todos?userId=${userId}`
+  );
+  return response.data.data;
+};
+```
+
+### Rule 3: Type all function parameters
+```typescript
+// ❌ Untyped parameters
+const handleSubmit = (data) => { };
+const filterTodos = (todos, filter) => { };
+
+// ✅ Typed parameters
+const handleSubmit = (data: LoginFormValues): void => { };
+const filterTodos = (
+  todos: Todo[],
+  filter: TodoFilter
+): Todo[] => { };
+```
+
+### Rule 4: Use 'unknown' in catch blocks
+```typescript
+// ❌ Implicit any in catch
+try { } catch (error) {
+  console.log(error.message); // error is 'any'
+}
+
+// ✅ Typed catch
+try { } catch (error: unknown) {
+  const message = handleError(error); // use utility function
+}
+```
+
+### Rule 5: No non-null assertions without guard
+```typescript
+// ❌ Unsafe non-null assertion
+const title = todo!.title;
+const userId = user!.id;
+
+// ✅ Safe access with guard
+const title = todo?.title ?? '';
+const userId = user?.id;
+if (!user) throw new Error('User not found');
+```
+
+### Rule 6: Discriminated unions for state
+```typescript
+// ❌ Flags that create impossible states
+interface State {
+  loading: boolean;
+  error: string | null;
+  data: Todo[] | null;
+  // loading=true AND error='...' is impossible but allowed!
+}
+
+// ✅ Discriminated union — impossible states impossible
+type AsyncState<T> =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'success'; data: T }
+  | { status: 'error'; message: string };
+```
+
+### Rule 7: Use 'as const' for constant objects
+```typescript
+// ❌ Loses literal types
+const ROUTES = {
+  LOGIN: '/login',
+  TODOS: '/todos',
+};
+
+// ✅ Preserves exact literal types
+export const ROUTES = {
+  LOGIN:  '/login',
+  TODOS:  '/todos',
+} as const;
+
+export type AppRoute = typeof ROUTES[keyof typeof ROUTES];
+```
+
+### Rule 8: Infer types from Zod schemas
+```typescript
+// ❌ Duplicate type definition
+interface LoginFormValues {
+  email: string;
+  password: string;
+}
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6),
+});
+
+// ✅ Single source of truth
+const loginSchema = z.object({
+  email:    z.string().min(1, 'Required').email('Invalid email'),
+  password: z.string().min(VALIDATION.PASSWORD_MIN, 'Min 6 chars'),
+});
+type LoginFormValues = z.infer<typeof loginSchema>; // auto-generated
+```
+
+---
+
+## CONSTANTS — SINGLE SOURCE OF TRUTH
+
+### Rule: No hardcoded strings or numbers
+All constants live in src/constants/. Never hardcode in components.
+
+❌ FORBIDDEN anywhere except constants files:
+```typescript
+navigate('/login')
+localStorage.getItem('access_token')
+axios.get('http://localhost:3000/api/todos')
+setTimeout(fn, 3000)
+z.string().min(6)
+socket.on('todo:created', ...)
+```
+
+✅ REQUIRED — always use constants:
+```typescript
+navigate(ROUTES.LOGIN)
+localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)
+axios.get(API_ENDPOINTS.TODOS.BASE)
+setTimeout(fn, TIMING.TOAST_DURATION_MS)
+z.string().min(VALIDATION.PASSWORD_MIN)
+socket.on(SOCKET_EVENTS.TODO_CREATED, ...)
+```
+
+### Constant file structure:
+```
+src/constants/
+├── routes.ts      ROUTES object with as const
+├── api.ts         API_BASE_URL, API_ENDPOINTS, SOCKET_URL
+├── storage.ts     STORAGE_KEYS
+├── config.ts      PAGINATION, TIMING, VALIDATION
+├── ui.ts          PRIORITY_OPTIONS, FILTER_OPTIONS,
+                   SORT_OPTIONS, PRIORITY_COLORS,
+                   PRIORITY_LABELS, SOCKET_EVENTS,
+                   ERROR_MESSAGES, SUCCESS_MESSAGES,
+                   EMPTY_STATE_MESSAGES, NOTIFICATION_ICONS
+└── index.ts       re-exports all
+```
+
+---
+
+## REDUX TOOLKIT RULES
+
+### Rule 1: Slices use saga trigger actions + mutation actions
+```typescript
+// ✅ CORRECT pattern
+const todoSlice = createSlice({
+  name: 'todos',
+  initialState,
+  reducers: {
+    // SAGA TRIGGERS — empty body, saga handles async
+    fetchTodosRequest: (
+      _state,
+      _action: PayloadAction<string>
+    ) => {},
+
+    createTodoRequest: (
+      _state,
+      _action: PayloadAction<{ dto: CreateTodoDto; userId: string }>
+    ) => {},
+
+    // STATE MUTATIONS — called BY sagas with results
+    setTodos: (state, action: PayloadAction<Todo[]>) => {
+      state.todos = action.payload;
+      state.fetchState.loading = false;
+    },
+
+    addTodo: (state, action: PayloadAction<Todo>) => {
+      state.todos.unshift(action.payload);
+      state.createState = { loading: false, error: null };
+    },
+  },
+});
+```
+
+### Rule 2: Per-operation loading states
+```typescript
+// ❌ Single loading flag — which operation?
+interface State {
+  loading: boolean;
+  error: string | null;
+}
+
+// ✅ Per-operation — precise UI control
+interface State {
+  fetchState:  { loading: boolean; error: string | null };
+  createState: { loading: boolean; error: string | null };
+  updateState: { loading: boolean; error: string | null };
+  deleteState: { loading: boolean; error: string | null };
+}
+```
+
+### Rule 3: Optimistic updates for toggle operations
+```typescript
+// Toggle must be optimistic: update UI instantly, rollback on failure
+optimisticToggle: (state, action: PayloadAction<string>) => {
+  const todo = state.todos.find(t => t.id === action.payload);
+  if (todo) {
+    todo.completed = !todo.completed; // Immer allows direct mutation
+    state.pendingUpdates.push(action.payload);
+  }
+},
+
+revertToggle: (state, action: PayloadAction<string>) => {
+  const todo = state.todos.find(t => t.id === action.payload);
+  if (todo) todo.completed = !todo.completed; // undo
+  state.pendingUpdates = state.pendingUpdates
+    .filter(id => id !== action.payload);
+},
+```
+
+### Rule 4: All selectors use createSelector
+```typescript
+// ❌ Not memoized — runs on every render
+export const selectFiltered = (state: RootState) =>
+  state.todos.todos.filter(t => !t.completed);
+
+// ✅ Memoized — only recalculates when inputs change
+export const selectFilteredTodos = createSelector(
+  [selectAllTodos, selectFilter, selectSearchQuery],
+  (todos, filter, query): Todo[] => {
+    let result = todos;
+    if (query) result = result.filter(t =>
+      t.title.toLowerCase().includes(query.toLowerCase())
+    );
+    if (filter === 'active') result = result.filter(t => !t.completed);
+    if (filter === 'done')   result = result.filter(t =>  t.completed);
+    return result;
+  }
+);
+```
+
+### Rule 5: Typed hooks — never use raw hooks
+```typescript
+// ❌ Untyped
+import { useSelector, useDispatch } from 'react-redux';
+const dispatch = useDispatch();
+const todos = useSelector(state => state.todos);
+
+// ✅ Always use typed hooks from store/hooks.ts
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+const dispatch = useAppDispatch();
+const todos = useAppSelector(selectFilteredTodos);
+```
+
+### Rule 6: No business logic in components
+```typescript
+// ❌ Logic in component
+function TodoList() {
+  const todos = useAppSelector(selectAllTodos);
+  const filtered = todos
+    .filter(t => !t.completed)  // ← business logic in component!
+    .sort((a, b) => ...);       // ← business logic in component!
+  return <>{filtered.map(...)}</>;
+}
+
+// ✅ Logic in selectors
+function TodoList() {
+  const todos = useAppSelector(selectFilteredTodos); // ← in selector
+  return <>{todos.map(...)}</>;
+}
+```
+
+### Rule 7: No createAsyncThunk — use Redux Saga for all async
+```typescript
+// ❌ No thunks for async in this project
+export const fetchTodos = createAsyncThunk('todos/fetch', async () => {
+  return await Api.todos.getAll();
+});
+
+// ✅ Saga handles all async
+export function* fetchTodosWorker(
+  action: PayloadAction<string>
+): Generator {
+  try {
+    yield put(setFetchLoading(true));
+    const todos: Todo[] = yield call(fetchTodosApi, action.payload);
+    yield put(setTodos(todos));
+  } catch (error: unknown) {
+    yield put(setFetchError(handleError(error)));
+  }
+}
+```
+
+### Rule 8: Watcher saga — correct takeEvery vs takeLatest
+```typescript
+export function* watchTodoSagas() {
+  yield all([
+    // takeLatest: cancels previous if new comes — for fetches
+    takeLatest(fetchTodosRequest.type,      fetchTodosWorker),
+    takeLatest(fetchCategoriesRequest.type, fetchCategoriesWorker),
+
+    // takeEvery: each runs independently — for mutations
+    takeEvery(createTodoRequest.type,  createTodoWorker),
+    takeEvery(updateTodoRequest.type,  updateTodoWorker),
+    takeEvery(deleteTodoRequest.type,  deleteTodoWorker),
+    takeEvery(toggleTodoRequest.type,  toggleTodoWorker),
+  ]);
+}
+```
+
+---
+
+## REACT COMPONENT RULES
+
+### Rule 1: No business logic in components
+Components are pure UI shells. All logic goes in:
+- Selectors (derived state)
+- Custom hooks (local logic)
+- Sagas (async operations)
+
+### Rule 2: All components typed with React.FC
+```typescript
+// ❌ Missing type
+function TodoCard({ todo, onDelete }) { }
+
+// ✅ Fully typed
+interface TodoCardProps {
+  todo:     Todo;
+  onDelete: (id: string) => void;
+  onToggle: (id: string) => void;
+}
+
+const TodoCard: React.FC<TodoCardProps> = ({
+  todo,
+  onDelete,
+  onToggle,
+}) => { };
+```
+
+### Rule 3: List items wrapped in React.memo
+```typescript
+// ✅ Prevent unnecessary re-renders
+const TodoCard = React.memo<TodoCardProps>(({ todo, onDelete }) => {
+  return <div>{todo.title}</div>;
+});
+
+// ✅ Function props always useCallback in parent
+const handleDelete = useCallback((id: string): void => {
+  dispatch(deleteTodoRequest({ id, userId: user!.id }));
+}, [dispatch, user]);
+```
+
+### Rule 4: useEffect dependency arrays — be precise
+```typescript
+// ❌ Object dependency — always re-runs (new reference)
+useEffect(() => { fetch(filters); }, [filters]);
+
+// ✅ Primitive dependencies
+useEffect(() => {
+  dispatch(fetchTodosRequest(userId));
+}, [dispatch, userId, filters.status, filters.priority]);
+```
+
+### Rule 5: No inline API calls in components
+```typescript
+// ❌ Direct API call in component
+useEffect(() => {
+  axios.get('/todos').then(res => setTodos(res.data));
+}, []);
+
+// ✅ Dispatch saga trigger
+useEffect(() => {
+  if (user?.id) dispatch(fetchTodosRequest(user.id));
+}, [dispatch, user?.id]);
+```
+
+### Rule 6: Conditional rendering patterns
+```typescript
+// ✅ Correct conditional rendering order
+function TodoPage() {
+  const { loading, error } = useAppSelector(selectFetchState);
+  const todos = useAppSelector(selectFilteredTodos);
+
+  if (loading) return <LoadingState />;
+  if (error)   return <ErrorState message={error} />;
+  if (todos.length === 0) return <EmptyState />;
+
+  return <TodoList todos={todos} />;
+}
+```
+
+### Rule 7: Key props must be stable IDs
+```typescript
+// ❌ Index as key — causes bugs on reorder
+{todos.map((todo, index) => <TodoCard key={index} todo={todo} />)}
+
+// ✅ Stable unique ID
+{todos.map(todo => <TodoCard key={todo.id} todo={todo} />)}
+```
+
+---
+
+## FORMS RULES
+
+### Rule 1: Always use React Hook Form + Zod
+```typescript
+// ✅ Required pattern for all forms
+const schema = z.object({
+  title:    z.string().min(1, 'Required').max(VALIDATION.TITLE_MAX),
+  priority: z.enum(['low', 'medium', 'high']),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+function MyForm() {
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+    reset,
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { title: '', priority: 'medium' },
+  });
+
+  const onSubmit: SubmitHandler<FormValues> = (data) => {
+    dispatch(createTodoRequest({ dto: data, userId: user.id }));
+  };
+}
+```
+
+### Rule 2: Validation uses constants
+```typescript
+// ❌ Magic numbers in Zod
+z.string().min(6).max(64)
+
+// ✅ Named constants
+z.string()
+  .min(VALIDATION.PASSWORD_MIN, `Min ${VALIDATION.PASSWORD_MIN} chars`)
+  .max(VALIDATION.PASSWORD_MAX, `Max ${VALIDATION.PASSWORD_MAX} chars`)
+```
+
+### Rule 3: Reset form after success
+```typescript
+// Watch for success state and reset
+useEffect(() => {
+  if (!createState.loading && !createState.error && isSubmitted) {
+    reset();
+    onClose();
+  }
+}, [createState.loading, createState.error]);
+```
+
+---
+
+## API LAYER RULES
+
+### Rule 1: Single axios instance with interceptors
+File: src/api/client.ts — one instance, used everywhere
+
+Request interceptor → attach token
+Response interceptor → handle 401 + refresh
+
+### Rule 2: All API functions typed
+```typescript
+// ❌ Untyped
+export const getTodos = async () => {
+  return apiClient.get('/todos');
+};
+
+// ✅ Fully typed
+export const getTodos = async (
+  userId: string,
+  params: TodoQueryParams,
+): Promise<PaginatedResponse<Todo>> => {
+  const response = await apiClient.get<ApiResponse<PaginatedResponse<Todo>>>(
+    API_ENDPOINTS.TODOS.BASE,
+    { params: { userId, ...params } }
+  );
+  return response.data.data;
+};
+```
+
+### Rule 3: Use API_ENDPOINTS constants
+```typescript
+// ❌ Hardcoded URLs
+await apiClient.get(`/todos/${id}`)
+
+// ✅ Constants
+await apiClient.get(API_ENDPOINTS.TODOS.BY_ID(id))
+```
+
+### Rule 4: Token refresh is race-condition safe
+The refresh interceptor must use a flag to prevent multiple
+simultaneous refresh calls. Use a promise queue pattern.
+
+---
+
+## CUSTOM HOOKS RULES
+
+### Rule 1: Extract repeated Redux patterns
+```typescript
+// ✅ Custom hook encapsulates all todo logic
+function useTodos() {
+  const dispatch     = useAppDispatch();
+  const todos        = useAppSelector(selectFilteredTodos);
+  const stats        = useAppSelector(selectTodoStats);
+  const fetchState   = useAppSelector(selectFetchState);
+  const createState  = useAppSelector(selectCreateState);
+  const user         = useAppSelector(selectUser);
+
+  const fetchTodos = useCallback((): void => {
+    if (user?.id) dispatch(fetchTodosRequest(user.id));
+  }, [dispatch, user?.id]);
+
+  const createTodo = useCallback((dto: CreateTodoDto): void => {
+    if (user?.id) dispatch(createTodoRequest({ dto, userId: user.id }));
+  }, [dispatch, user?.id]);
+
+  const toggleTodo = useCallback((id: string): void => {
+    if (user?.id) dispatch(toggleTodoRequest({ id, userId: user.id }));
+  }, [dispatch, user?.id]);
+
+  return { todos, stats, fetchState, createState,
+           fetchTodos, createTodo, toggleTodo };
+}
+```
+
+### Rule 2: useSocket cleanup is mandatory
+```typescript
+function useSocket() {
+  useEffect(() => {
+    if (!token) return;
+
+    const socket = connectSocket(token);
+
+    // Register all event handlers
+    socket.on(SOCKET_EVENTS.TODO_CREATED, handleTodoCreated);
+    socket.on(SOCKET_EVENTS.NOTIFICATION_NEW, handleNotification);
+
+    // ALWAYS cleanup — remove listeners on unmount/token change
+    return () => {
+      socket.off(SOCKET_EVENTS.TODO_CREATED);
+      socket.off(SOCKET_EVENTS.NOTIFICATION_NEW);
+      socket.disconnect();
+    };
+  }, [token]); // reconnect if token changes
+}
+```
+
+---
+
+## CSS RULES
+
+### Rule 1: No inline styles (except truly dynamic values)
+```tsx
+// ❌ Inline styles
+<div style={{ color: '#ef4444', fontSize: '14px' }}>
+
+// ✅ CSS classes
+<div className="error-text">
+
+// Exception: truly dynamic (calculated from JS)
+<div style={{ width: `${progressPercent}%` }}>
+```
+
+### Rule 2: Always use CSS custom properties
+```css
+/* ❌ Hardcoded values */
+.btn { background: #6366f1; border-radius: 8px; }
+
+/* ✅ CSS variables */
+.btn { background: var(--color-primary); border-radius: var(--radius-md); }
+```
+
+### Rule 3: All variables defined in variables.css
+No color, spacing, or radius value should appear outside
+variables.css without using a var().
+
+### Rule 4: Mobile-first responsive design
+```css
+/* ✅ Mobile first, then scale up */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr); /* mobile: 2 cols */
+}
+
+@media (min-width: 768px) {
+  .stats-bar {
+    grid-template-columns: repeat(4, 1fr); /* desktop: 4 cols */
+  }
+}
+```
+
+---
+
+## FILE NAMING RULES
+
+```
+Components:    PascalCase.tsx      (TodoCard.tsx)
+Pages:         PascalCase.tsx      (TodosPage.tsx)
+Hooks:         camelCase.ts        (useTodos.ts)
+Sagas:         camelCase.ts        (todoSagas.ts)
+Slices:        camelCase.ts        (todoSlice.ts)
+Selectors:     camelCase.ts        (todoSelectors.ts)
+Types:         camelCase.types.ts  (todo.types.ts)
+Constants:     camelCase.ts        (routes.ts)
+API files:     camelCase.api.ts    (todos.api.ts)
+CSS files:     camelCase.css       (todos.css)
+Utils:         camelCase.ts        (errorHandler.ts)
+```
+
+---
+
+## IMPORT ORDER RULE
+
+Always organize imports in this order:
+```typescript
+// 1. React
+import React, { useState, useEffect, useCallback } from 'react';
+
+// 2. Third-party libraries
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+
+// 3. Redux
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { fetchTodosRequest } from '@/store/slices/todoSlice';
+import { selectFilteredTodos } from '@/store/selectors/todoSelectors';
+
+// 4. Components
+import Button from '@/components/ui/Button';
+import TodoCard from '../components/TodoCard';
+
+// 5. Hooks
+import { useTodos } from '../hooks/useTodos';
+
+// 6. Types
+import type { Todo, CreateTodoDto } from '@/types/todo.types';
+
+// 7. Constants
+import { ROUTES, API_ENDPOINTS } from '@/constants';
+
+// 8. Utils
+import { handleError } from '@/utils/errorHandler';
+
+// 9. Styles (last)
+import './TodosPage.css';
+```
+
+---
+
+## WHAT TO NEVER DO
+
+```typescript
+// ❌ NEVER
+any                              // no any types ever
+console.log()                    // use proper error handling
+hardcoded strings in components  // use constants
+createAsyncThunk                 // use sagas
+useSelector (raw)                // use useAppSelector
+useDispatch (raw)                // use useAppDispatch
+key={index} in lists             // use stable IDs
+style={{ color: '#...' }}        // use CSS classes
+fetch() directly                 // use axios apiClient
+localStorage.getItem('token')    // use STORAGE_KEYS constant
+navigate('/login')               // use ROUTES constant
+```
+
+---
+
+## WHAT TO ALWAYS DO
+
+```typescript
+// ✅ ALWAYS
+Explicit return types on all functions
+'unknown' in catch blocks
+createSelector for all derived state
+React.memo on list item components
+useCallback for all function props
+try/catch in all saga workers
+Constants for ALL magic values
+Zod schemas for ALL forms
+Per-operation loading/error states
+Optimistic updates for toggle operations
+Cleanup in useEffect returns
+Cleanup in useSocket disconnect
+```

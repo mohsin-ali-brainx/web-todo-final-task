@@ -16,7 +16,7 @@ import {
   TOKEN_EXPIRY,
 } from '../../common/constants';
 import { hashToken } from '../../common/utils/token-hash.util';
-import { PrismaService } from '../../config/prisma/prisma.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { CategoriesService } from '../categories/categories.service';
 import { MailService } from '../mail/mail.service';
 import { SafeUser } from '../users/dto/user-response.dto';

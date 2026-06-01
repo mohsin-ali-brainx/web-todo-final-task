@@ -6,7 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { SafeUser } from '../users/dto/user-response.dto';
+import { AuthUser } from '../../common/types/auth-user.type';
 import { CollaborationService } from './collaboration.service';
 import {
   PendingCollaborationDto,
@@ -28,7 +28,7 @@ export class CollaborationController {
   @ApiResponse({ status: 200, description: 'Pending invitations retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getPending(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
   ): Promise<PendingCollaborationDto[]> {
     return this.collaborationService.getPendingInvitations(user.id);
   }
@@ -39,7 +39,7 @@ export class CollaborationController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Todo not found' })
   async listCollaborators(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('todoId', ParseUUIDPipe) todoId: string,
   ): Promise<CollaboratorResponseDto[]> {
     return this.collaborationService.listCollaborators(user.id, todoId);
@@ -53,7 +53,7 @@ export class CollaborationController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Todo or user not found' })
   async invite(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('todoId', ParseUUIDPipe) todoId: string,
     @Body() dto: InviteCollaboratorDto,
   ): Promise<CollaboratorResponseDto> {
@@ -66,7 +66,7 @@ export class CollaborationController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Invitation not found' })
   async decline(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('todoId') todoId: string,
   ): Promise<{ todoId: string }> {
     return this.collaborationService.decline(user.id, todoId);
@@ -79,7 +79,7 @@ export class CollaborationController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 404, description: 'Invitation not found' })
   async accept(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('todoId', ParseUUIDPipe) todoId: string,
     @Body() dto: AcceptCollaborationDto,
   ): Promise<CollaboratorResponseDto> {
@@ -93,7 +93,7 @@ export class CollaborationController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Collaborator not found' })
   async remove(
-    @CurrentUser() user: SafeUser,
+    @CurrentUser() user: AuthUser,
     @Param('todoId', ParseUUIDPipe) todoId: string,
     @Param('userId', ParseUUIDPipe) targetUserId: string,
   ): Promise<{ todoId: string; userId: string }> {

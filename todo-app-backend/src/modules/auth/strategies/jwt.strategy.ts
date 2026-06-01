@@ -3,9 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ERROR_MESSAGES } from '../../../common/constants';
-import { PrismaService } from '../../../config/prisma/prisma.service';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { AuthUser } from '../../../common/types/auth-user.type';
 import {
-  SafeUser,
   SAFE_USER_SELECT,
 } from '../../users/dto/user-response.dto';
 import { AccessTokenPayload } from '../interfaces/auth.interface';
@@ -23,7 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: AccessTokenPayload): Promise<SafeUser> {
+  async validate(payload: AccessTokenPayload): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: SAFE_USER_SELECT,
